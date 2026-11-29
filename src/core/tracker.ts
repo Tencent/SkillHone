@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 
 import { gitRoot, now, processExitCode, projectId, redact, run, sha256, slug } from './util.js'
 import { auditPolicy, resolveHome, type AuditMode } from './settings.js'
-import { repairPrBody } from './pr-description.js'
+import { repairPrBody, type ChangedFile } from './pr-description.js'
 
 export type WorkRow = Record<string, unknown>
 
@@ -297,7 +297,7 @@ export class Tracker {
     if (duplicate?.number) throw new Error(`branch ${JSON.stringify(input.head)} already has open PR #${duplicate.number}`)
     const body = input.body?.trim() || (issue ? repairPrBody({
       issueNumber: Number(issue.number), issueTitle: String(issue.title), runner: 'A local Agent',
-      diff: this.git(['diff', '--name-status', `${base}...${input.head}`], false),
+      files: this.changedFiles(base, input.head),
       commitCount: Number(this.git(['rev-list', '--count', `${base}..${input.head}`], false) || 0),
       tests: this.listIssueTests(Number(issue.number)),
     }) : '')
@@ -589,6 +589,21 @@ export class Tracker {
     return item
   }
 
+  changedFiles(base: string, head: string): ChangedFile[] {
+    const fields = this.git(['diff', '--name-status', '-z', `${base}...${head}`], false).split('\0')
+    const files: ChangedFile[] = []
+    for (let index = 0; index < fields.length - 1;) {
+      const status = fields[index++]!
+      const path = fields[index++]!
+      if (status.startsWith('R') || status.startsWith('C')) {
+        files.push({ status, path: fields[index++]!, sourcePath: path })
+      } else {
+        files.push({ status, path })
+      }
+    }
+    return files
+  }
+
   prDetail(number: number): WorkRow {
     const item = this.pr(number)
     item.issue = item.issue_number === null ? null : this.issue(Number(item.issue_number))
@@ -599,11 +614,10 @@ export class Tracker {
       const [sha, short_sha, subject, authored_at] = line.split('\x1f')
       return { sha, short_sha, subject, authored_at }
     })
-    item.files = this.git(['diff', '--name-status', `${base}...${item.head}`], false).split('\n').filter(Boolean).map(line => {
-      const [status, ...parts] = line.split('\t')
-      const path = parts.at(-1) ?? ''
+    item.files = this.changedFiles(base, String(item.head)).map(({ status, path, sourcePath }) => {
+      const paths = sourcePath === undefined ? [path] : [sourcePath, path]
       const patch = this.git([
-        'diff', '--no-ext-diff', '--no-color', '--unified=3', `${base}...${item.head}`, '--', path,
+        '--literal-pathspecs', 'diff', '--no-ext-diff', '--no-color', '--unified=3', `${base}...${item.head}`, '--', ...paths,
       ], false)
       return { status, path, patch: patch.slice(0, 200_000), patch_truncated: patch.length > 200_000 }
     })

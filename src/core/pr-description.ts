@@ -1,14 +1,9 @@
 export type ReviewRow = Record<string, unknown>
 
+export type ChangedFile = { status: string; path: string; sourcePath?: string }
+
 function inlineCode(value: unknown): string {
   return `\`${String(value ?? '').replaceAll('`', '\\`')}\``
-}
-
-function changedFileRows(diff: string): Array<{ status: string; path: string }> {
-  return diff.split('\n').filter(Boolean).map(line => {
-    const [status = '?', ...paths] = line.split('\t')
-    return { status, path: paths.at(-1) ?? '' }
-  })
 }
 
 export function repairPrBody(input: {
@@ -16,12 +11,12 @@ export function repairPrBody(input: {
   issueTitle: string
   runner: string
   runId?: string
-  diff: string
+  files: ChangedFile[]
   commitCount: number
   tests: ReviewRow[]
   mergeMode?: 'review' | 'automatic'
 }): string {
-  const files = changedFileRows(input.diff)
+  const { files } = input
   const passed = input.tests.filter(test => test.status === 'passing').length
   const testRows = input.tests.length
     ? input.tests.map(test => `- **${test.status === 'passing' ? 'PASS' : 'FAIL'}** — ${inlineCode(test.command)} (${inlineCode(test.path)})`).join('\n')
@@ -68,7 +63,7 @@ ${automaticMerge
 export function benchmarkPrBody(input: {
   issueNumber: number
   evalCommit: string
-  diff: string
+  files: ChangedFile[]
   commitCount: number
   baseline: ReviewRow
   candidate: ReviewRow
@@ -76,7 +71,7 @@ export function benchmarkPrBody(input: {
   validationCandidate?: ReviewRow
   mergeMode?: 'review' | 'automatic'
 }): string {
-  const files = changedFileRows(input.diff)
+  const { files } = input
   const fileRows = files.length
     ? files.map(file => `- ${inlineCode(file.status)} ${inlineCode(file.path)}`).join('\n')
     : '- No changed files were detected.'

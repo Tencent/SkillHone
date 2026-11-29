@@ -573,7 +573,7 @@ function selectedResult(
     head: branch, base, issueNumber,
     body: benchmarkPrBody({
       issueNumber, evalCommit: campaign.eval_commit,
-      diff: tracker.git(['diff', '--name-status', `${base}...${branch}`], false),
+      files: tracker.changedFiles(base, branch),
       commitCount: Number(tracker.git(['rev-list', '--count', `${base}..${branch}`], false) || 0),
       baseline, candidate, mergeMode: selectedMerge.mode,
       ...(validationBaseline && evaluation.validationCandidate
