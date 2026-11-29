@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { get, request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
@@ -351,6 +351,33 @@ test('Local PR needs explicit confirmation and exposes review evidence', async (
     assert.equal(tracker.prDetail(Number(pr.number)).files instanceof Array, true)
     tracker.close()
   } finally { await rm(value.root, { recursive: true, force: true }) }
+})
+
+test('Local PR review preserves Unicode paths and shows renamed file patches', async () => {
+  const value = await fixture()
+  const tracker = new Tracker(value.repo, value.home)
+  try {
+    tracker.git(['config', 'core.quotePath', 'true'])
+    tracker.git(['config', 'diff.renames', 'true'])
+    writeFileSync(join(value.repo, '旧指南.md'), 'Original guide\n')
+    tracker.git(['add', '--all']); tracker.git(['commit', '-m', 'add original guide'])
+    const issue = tracker.createIssue('Update guides').issue
+    tracker.git(['checkout', '-b', 'update-guides'])
+    renameSync(join(value.repo, '旧指南.md'), join(value.repo, '新指南.md'))
+    writeFileSync(join(value.repo, '说明.md'), 'New notes\n')
+    tracker.git(['add', '--all']); tracker.git(['commit', '-m', 'update guides'])
+
+    const pr = tracker.createPr({ title: 'Update guides', head: 'update-guides', base: 'main', issueNumber: Number(issue.number) })
+    const files = tracker.prDetail(Number(pr.number)).files as Array<{ status: string; path: string; patch: string }>
+    assert.deepEqual(files.map(({ status, path }) => [status, path]), [['R100', '新指南.md'], ['A', '说明.md']])
+    assert.match(files[0]!.patch, /similarity index 100%/)
+    assert.match(files[1]!.patch, /\+New notes/)
+    assert.match(String(pr.body), /`新指南\.md`/)
+    assert.match(String(pr.body), /`说明\.md`/)
+  } finally {
+    tracker.close()
+    await rm(value.root, { recursive: true, force: true })
+  }
 })
 
 test('Harness configuration is written to Harness-owned files without leaking in output', async () => {

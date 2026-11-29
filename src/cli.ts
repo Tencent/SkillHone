@@ -215,7 +215,7 @@ function finalizeRepair(tracker: Tracker, issueNumber: number, record: WorkRow, 
     title: `Fix #${issueNumber}: ${String(issue.title)}`, head: branch, base,
     issueNumber, body: repairPrBody({
       issueNumber, issueTitle: String(issue.title), runner, runId: String(finished.id),
-      diff: tracker.git(['diff', '--name-status', `${base}...${branch}`], false),
+      files: tracker.changedFiles(base, branch),
       commitCount: Number(ahead), tests: verification.tests, mergeMode: selectedMerge.mode,
     }),
   })
