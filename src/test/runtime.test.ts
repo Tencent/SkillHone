@@ -538,6 +538,24 @@ test('Optional signed audit mode detects offline record edits and fails closed',
   } finally { await rm(value.root, { recursive: true, force: true }) }
 })
 
+test('Settings report invalid JSON without quoting file content', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'skillhone-ts-settings-'))
+  try {
+    writeFileSync(join(root, 'settings.json'), '{ invalid config fixture }')
+    assert.throws(() => loadSettings(root), { message: 'settings.json is not valid JSON' })
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('Settings require a JSON object at the top level', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'skillhone-ts-settings-'))
+  try {
+    for (const value of [[], null, 'example', 42, false]) {
+      writeFileSync(join(root, 'settings.json'), JSON.stringify(value))
+      assert.throws(() => loadSettings(root), { message: 'settings.json must contain an object' })
+    }
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 test('Harness installation uses one immutable tested package across old and empty homes', async () => {
   const root = await mkdtemp(join(tmpdir(), 'skillhone-ts-harness-package-'))
   try {

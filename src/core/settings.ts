@@ -57,7 +57,14 @@ export type HarnessRole = 'optimizer' | 'evaluator'
 export function loadSettings(home: string): Settings {
   const path = join(home, 'settings.json')
   if (!existsSync(path)) return structuredClone(defaults)
-  const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<Settings>
+  const content = readFileSync(path, 'utf8')
+  let value: unknown
+  try { value = JSON.parse(content) }
+  catch { throw new Error('settings.json is not valid JSON') }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('settings.json must contain an object')
+  }
+  const parsed = value as Partial<Settings>
   return {
     executor: {
       default: parsed.executor === undefined ? 'dsh' : executorMode(parsed.executor.default),
