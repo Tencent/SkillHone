@@ -28,6 +28,38 @@ function send(target: ServerResponse, result: WebResponse): void {
   target.end(result.body)
 }
 
+function normalizeHostname(value: string): string {
+  let hostname = value.trim().toLowerCase().replace(/\.$/, '')
+  if (hostname.startsWith('[') && hostname.endsWith(']')) hostname = hostname.slice(1, -1)
+  if (hostname.startsWith('::ffff:') && hostname.includes('.')) hostname = hostname.slice(7)
+  return hostname
+}
+
+function isLoopback(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1'
+}
+
+function hasAllowedHost(request: IncomingMessage, configuredHost: string): boolean {
+  const header = request.headers.host
+  if (!header) return false
+  let hostname: string
+  try {
+    const parsed = new URL(`http://${header}`)
+    if (parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) return false
+    hostname = normalizeHostname(parsed.hostname)
+  } catch {
+    return false
+  }
+
+  const configured = normalizeHostname(configuredHost)
+  const local = normalizeHostname(request.socket.localAddress ?? '')
+  const allowed = new Set([configured, local])
+  if (isLoopback(configured) || isLoopback(local)) {
+    allowed.add('localhost'); allowed.add('127.0.0.1'); allowed.add('::1')
+  }
+  return allowed.has(hostname)
+}
+
 function collectionResponse(catalog: Catalog, path: string): WebResponse | undefined {
   const collections: Record<string, () => unknown> = {
     '/api/dashboard': () => catalog.dashboard(),
@@ -76,6 +108,10 @@ function assetResponse(path: string): WebResponse {
 }
 
 function handleRequest(catalog: Catalog, host: string, request: IncomingMessage, target: ServerResponse): void {
+  if (!hasAllowedHost(request, host)) {
+    send(target, response(421, json({ error: 'untrusted Host header; use the configured listen address' })))
+    return
+  }
   try {
     const path = new URL(request.url ?? '/', `http://${host}`).pathname
     const result = collectionResponse(catalog, path)
