@@ -1,4 +1,4 @@
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
@@ -88,11 +88,17 @@ export function loadSettings(home: string): Settings {
 }
 
 function atomic(path: string, text: string): void {
-  mkdirSync(dirname(path), { recursive: true })
-  const temporary = `${path}.tmp`
-  writeFileSync(temporary, text.endsWith('\n') ? text : `${text}\n`, { mode: 0o600 })
-  chmodSync(temporary, 0o600)
-  renameSync(temporary, path)
+  const directory = dirname(path)
+  mkdirSync(directory, { recursive: true })
+  const staging = mkdtempSync(join(directory, '.skillhone-write-'))
+  try {
+    const temporary = join(staging, 'value')
+    writeFileSync(temporary, text.endsWith('\n') ? text : `${text}\n`, { mode: 0o600 })
+    chmodSync(temporary, 0o600)
+    renameSync(temporary, path)
+  } finally {
+    rmSync(staging, { force: true, recursive: true })
+  }
 }
 
 export function saveSettings(home: string, value: Settings): void {
