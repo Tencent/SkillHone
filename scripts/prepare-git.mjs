@@ -4,9 +4,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..')
-const executable = process.platform === 'win32' ? 'tsc.cmd' : 'tsc'
-const localCompiler = resolve(root, 'node_modules', '.bin', executable)
-let compiler = localCompiler
+const compilerPath = 'node_modules/typescript/bin/tsc'
+let compiler = resolve(root, compilerPath)
 let buildRoot
 
 function buildInstallEnvironment() {
@@ -17,7 +16,7 @@ function buildInstallEnvironment() {
   }))
 }
 
-if (!existsSync(localCompiler)) {
+if (!existsSync(compiler)) {
   buildRoot = mkdtempSync(join(tmpdir(), 'skillhone-build-'))
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
   const npmCommand = process.env.npm_execpath ? process.execPath : npm
@@ -37,7 +36,7 @@ if (!existsSync(localCompiler)) {
     'typescript@7.0.2',
     '@types/node@24.13.3',
   ], { cwd: buildRoot, stdio: 'inherit', env: buildInstallEnvironment() })
-  compiler = resolve(buildRoot, 'node_modules', '.bin', executable)
+  compiler = resolve(buildRoot, compilerPath)
   if (installed.status !== 0 || !existsSync(compiler)) {
     rmSync(buildRoot, { recursive: true, force: true })
     console.error('Unable to install the pinned TypeScript build dependencies for the Git source package.')
@@ -45,12 +44,11 @@ if (!existsSync(localCompiler)) {
   }
 }
 
-const built = spawnSync(process.execPath, ['scripts/build-ts.mjs'], {
+const built = spawnSync(process.execPath, ['scripts/build-ts.mjs', compiler], {
   cwd: root,
   stdio: 'inherit',
   env: {
     ...process.env,
-    SKILLHONE_TSC_PATH: compiler,
     ...(buildRoot ? { SKILLHONE_NODE_TYPES_PATH: resolve(buildRoot, 'node_modules', '@types') } : {}),
   },
 })
